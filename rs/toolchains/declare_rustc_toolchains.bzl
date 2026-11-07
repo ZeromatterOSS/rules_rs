@@ -293,6 +293,19 @@ def declare_rustc_toolchains(
                 })
             )
 
+        # rustc emits link.exe arguments for MSVC targets, including during bootstrap.
+        for bootstrapping in [False, True]:
+            rust_toolchain(
+                name = rust_toolchain_name + "_msvc" + ("_bootstrap" if bootstrapping else ""),
+                bootstrapping = bootstrapping,
+                process_wrapper = "@rules_rust//util/process_wrapper" + (":bootstrap_process_wrapper" if bootstrapping else ""),
+                rust_std = rust_std_label if bootstrapping else toolchain_rust_std,
+                **(rust_toolchain_kwargs | {
+                    "linker_preference": "rust",
+                    "linker": lld_label,
+                })
+            )
+
         bpf_linker_label = _component(bpf_linker, triple, "@%s//:%s" % (bpf_linker_repository_name(triple), bpf_linker_binary_name(triple)))
         rust_toolchain(
             name = rust_toolchain_name + "_bpf",
@@ -315,10 +328,12 @@ def declare_rustc_toolchains(
             ("bpf", False),
             ("uefi", False),
             ("uefi", True),
+            ("msvc", False),
+            ("msvc", True),
         ]:
             bootstrap_suffix = "_bootstrap" if bootstrapping else ""
             bootstrap_setting = "@rules_rust//rust/private:" + ("bootstrapping" if bootstrapping else "bootstrapped")
-            toolchain_suffix = "_bpf" if target_kind == "bpf" else ("_uefi" if target_kind == "uefi" else "") + bootstrap_suffix
+            toolchain_suffix = "_bpf" if target_kind == "bpf" else ("_" + target_kind if target_kind in ["uefi", "msvc"] else "") + bootstrap_suffix
             native.toolchain(
                 name = name + "_{}_{}_to_{}_targets_{}{}".format(
                     exec_triple.system,
