@@ -300,7 +300,7 @@ def declare_rustc_toolchains(
                     # in CodeView, including absolute --remap-path-prefix inputs.
                     # Suppress CodeView and PDBs until rustc can sanitize these
                     # records; otherwise debug-mode UEFI outputs embed exec paths.
-                    "extra_rustc_flags": _rustc_flags_to_select(extra_rustc_flags) + [
+                    "extra_rustc_flags": rust_toolchain_kwargs["extra_rustc_flags"] + [
                         "-Cdebuginfo=0",
                         "-Clink-arg=/DEBUG:none",
                     ],

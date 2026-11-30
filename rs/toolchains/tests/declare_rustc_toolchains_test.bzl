@@ -31,15 +31,13 @@ def _selection_test_impl(ctx):
     asserts.equals(env, ctx.attr.expected_exec_triple, toolchain.exec_triple.str)
     asserts.equals(env, ctx.attr.expected_edition, toolchain.default_edition)
     asserts.equals(env, ctx.attr.expected_bootstrap, toolchain._bootstrapping)
-    if ctx.attr.expected_mode_flags:
-        for flags in [toolchain.extra_rustc_flags, toolchain.extra_exec_rustc_flags]:
-            asserts.equals(env, ctx.attr.expected_mode_flags, [flag for flag in flags if flag.startswith("--cfg=profile_")])
+    asserts.equals(env, ctx.attr.expected_mode_flags, toolchain.extra_exec_rustc_flags)
     for mode, level in ctx.attr.expected_opt_level.items():
         asserts.equals(env, level, toolchain.compilation_mode_opts[mode].opt_level)
     asserts.equals(env, ctx.attr.expected_linker_preference, toolchain.linker_preference or "")
     asserts.equals(env, ctx.attr.expected_linker, toolchain.linker.basename if toolchain.linker else "")
     asserts.equals(env, ctx.attr.expected_dlltool, toolchain.dlltool.basename if toolchain.dlltool else "")
-    asserts.equals(env, ctx.attr.expected_flags, toolchain.extra_rustc_flags)
+    asserts.equals(env, ctx.attr.expected_mode_flags + ctx.attr.expected_flags, toolchain.extra_rustc_flags)
     asserts.equals(env, None, toolchain.cargo)
     asserts.equals(env, ctx.attr.expected_cargo, resolved.cargo.cargo.basename)
     if ctx.attr.expected_cargo == "custom-cargo":
@@ -59,7 +57,7 @@ def _selection_test(triple, bootstrap = False, exec_triple = "x86_64-unknown-lin
             "expected_edition": attr.string(default = "2024"),
             "expected_bootstrap": attr.bool(default = bootstrap),
             "expected_opt_level": attr.string_dict(),
-            "expected_mode_flags": attr.string_list(),
+            "expected_mode_flags": attr.string_list(default = ["--cfg=profile_" + compilation_mode]),
             "expected_linker": attr.string(),
             "expected_dlltool": attr.string(),
             "expected_linker_preference": attr.string(),
@@ -174,18 +172,18 @@ def declare_rustc_toolchains_test_suite(name):
 
     tests = []
     for test_name, test_rule, kwargs in [
-        ("musl", _musl_test, {"expected_mode_flags": ["--cfg=profile_fastbuild"], "expected_opt_level": {"dbg": "0", "fastbuild": "1", "opt": "3"}}),
-        ("musl_dbg", _musl_dbg_test, {"expected_mode_flags": ["--cfg=profile_dbg"]}),
-        ("musl_opt", _musl_opt_test, {"expected_mode_flags": ["--cfg=profile_opt"]}),
-        ("musl_dbg_bootstrap", _musl_dbg_bootstrap_test, {"expected_mode_flags": ["--cfg=profile_dbg"]}),
-        ("musl_opt_bootstrap", _musl_opt_bootstrap_test, {"expected_mode_flags": ["--cfg=profile_opt"]}),
+        ("musl", _musl_test, {"expected_opt_level": {"dbg": "0", "fastbuild": "1", "opt": "3"}}),
+        ("musl_dbg", _musl_dbg_test, {}),
+        ("musl_opt", _musl_opt_test, {}),
+        ("musl_dbg_bootstrap", _musl_dbg_bootstrap_test, {}),
+        ("musl_opt_bootstrap", _musl_opt_bootstrap_test, {}),
         ("aarch64_musl", _aarch64_musl_test, {}),
-        ("aarch64_exec_fallback", _aarch64_exec_test, {"expected_edition": "2021", "expected_cargo": "cargo"}),
-        ("gnu_fallback", _gnu_test, {"expected_edition": "2021", "expected_cargo": "cargo", "expected_opt_level": {"dbg": "0", "fastbuild": "0", "opt": "3"}}),
-        ("musl_bootstrap", _musl_bootstrap_test, {"expected_mode_flags": ["--cfg=profile_fastbuild"], "expected_opt_level": {"dbg": "0", "fastbuild": "1", "opt": "3"}}),
-        ("gnu_bootstrap_fallback", _gnu_bootstrap_test, {"expected_edition": "2021", "expected_cargo": "cargo"}),
+        ("aarch64_exec_fallback", _aarch64_exec_test, {"expected_edition": "2021", "expected_cargo": "cargo", "expected_mode_flags": []}),
+        ("gnu_fallback", _gnu_test, {"expected_edition": "2021", "expected_cargo": "cargo", "expected_mode_flags": [], "expected_opt_level": {"dbg": "0", "fastbuild": "0", "opt": "3"}}),
+        ("musl_bootstrap", _musl_bootstrap_test, {"expected_opt_level": {"dbg": "0", "fastbuild": "1", "opt": "3"}}),
+        ("gnu_bootstrap_fallback", _gnu_bootstrap_test, {"expected_edition": "2021", "expected_cargo": "cargo", "expected_mode_flags": []}),
         ("bpfel", _bpfel_test, {"expected_linker": "bpf-linker", "expected_linker_preference": "rust"}),
-        ("bpfeb_fallback", _bpfeb_test, {"expected_edition": "2021", "expected_cargo": "cargo", "expected_linker": "bpf-linker", "expected_linker_preference": "rust"}),
+        ("bpfeb_fallback", _bpfeb_test, {"expected_edition": "2021", "expected_cargo": "cargo", "expected_mode_flags": [], "expected_linker": "bpf-linker", "expected_linker_preference": "rust"}),
         ("thumbv6m", _thumbv6m_test, {"expected_linker": "rust-lld"}),
         ("riscv32imac", _riscv32imac_test, {"expected_linker": "rust-lld"}),
         ("x86_64_none", _x86_64_none_test, {"expected_linker": "rust-lld"}),
@@ -194,8 +192,8 @@ def declare_rustc_toolchains_test_suite(name):
         ("aarch64_uefi", _aarch64_uefi_test, {"expected_linker": "rust-lld", "expected_linker_preference": "rust", "expected_flags": ["-Cdebuginfo=0", "-Clink-arg=/DEBUG:none"]}),
         ("windows_gnu", _windows_gnu_test, {"expected_dlltool": "llvm-dlltool"}),
         ("windows_gnullvm", _windows_gnullvm_test, {}),
-        ("windows_msvc", _windows_msvc_test, {"expected_mode_flags": ["--cfg=profile_fastbuild"], "expected_linker": "rust-lld", "expected_linker_preference": "rust", "expected_opt_level": {"dbg": "0", "fastbuild": "1", "opt": "3"}}),
-        ("windows_msvc_bootstrap", _windows_msvc_bootstrap_test, {"expected_mode_flags": ["--cfg=profile_fastbuild"], "expected_linker": "rust-lld", "expected_linker_preference": "rust", "expected_opt_level": {"dbg": "0", "fastbuild": "1", "opt": "3"}}),
+        ("windows_msvc", _windows_msvc_test, {"expected_linker": "rust-lld", "expected_linker_preference": "rust", "expected_opt_level": {"dbg": "0", "fastbuild": "1", "opt": "3"}}),
+        ("windows_msvc_bootstrap", _windows_msvc_bootstrap_test, {"expected_linker": "rust-lld", "expected_linker_preference": "rust", "expected_opt_level": {"dbg": "0", "fastbuild": "1", "opt": "3"}}),
     ]:
         test_rule(
             name = test_name + "_test",
